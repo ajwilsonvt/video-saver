@@ -1,7 +1,10 @@
-# ignore
-node_modules
-bower_components
-.sass-cache
-.tmp
-.DS*
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+
+# Logs and OS files
+npm-debug.log*
+.DS_Store
 ._*

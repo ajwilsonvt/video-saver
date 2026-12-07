@@ -1,0 +1,61 @@
+<div class="page-header">
+    <h1>Your library</h1>
+</div>
+
+<form class="row filters" role="search" ng-submit="vm.load()">
+    <div class="col-sm-7 form-group">
+        <label for="q" class="sr-only">Search titles, notes and sources</label>
+        <input id="q" type="search" class="form-control" placeholder="Search titles, notes and sources"
+               ng-model="vm.filter.q" ng-change="vm.search()" maxlength="100">
+    </div>
+    <div class="col-sm-3 form-group">
+        <label for="status" class="sr-only">Watch status</label>
+        <select id="status" class="form-control" ng-model="vm.filter.status" ng-change="vm.load()">
+            <option value="">Any status</option>
+            <option ng-repeat="s in vm.statuses" value="{{s.value}}">{{s.label}}</option>
+        </select>
+    </div>
+    <div class="col-sm-2 form-group">
+        <button type="button" class="btn btn-link" ng-if="vm.isFiltered()" ng-click="vm.clear()">Clear filters</button>
+    </div>
+</form>
+
+<div class="tag-cloud" ng-if="vm.tags.length">
+    <button type="button" class="btn btn-xs" ng-repeat="t in vm.tags"
+            ng-class="vm.filter.tag === t.tag ? 'btn-primary' : 'btn-default'"
+            aria-pressed="{{vm.filter.tag === t.tag}}" ng-click="vm.toggleTag(t.tag)">
+        {{t.tag}} <span class="badge">{{t.count}}</span>
+    </button>
+</div>
+
+<div ng-switch="vm.state" aria-live="polite">
+    <p ng-switch-when="loading" class="text-muted state-message">Loading your library&hellip;</p>
+
+    <div ng-switch-when="error" class="alert alert-danger" role="alert">
+        {{vm.error}} <button type="button" class="btn btn-link alert-link" ng-click="vm.load()">Retry</button>
+    </div>
+
+    <div ng-switch-when="empty" class="well text-center state-message">
+        <p class="lead" ng-if="vm.isFiltered()">Nothing matches these filters.</p>
+        <p class="lead" ng-if="!vm.isFiltered()">Your library is empty.</p>
+        <a class="btn btn-primary" href="#!/videos/new" ng-if="!vm.isFiltered()">Save your first video</a>
+        <button type="button" class="btn btn-default" ng-if="vm.isFiltered()" ng-click="vm.clear()">Clear filters</button>
+    </div>
+
+    <div ng-switch-when="ready" class="row">
+        <div class="col-sm-6 col-md-4" ng-repeat="video in vm.videos track by video.id">
+            <a class="thumbnail video-card" ng-href="#!/videos/{{video.id}}">
+                <div class="video-art" ng-class="'provider-' + video.provider">
+                    <img ng-if="video.thumbnailUrl" ng-src="{{video.thumbnailUrl}}" alt="">
+                    <span ng-if="!video.thumbnailUrl" class="glyphicon" aria-hidden="true"
+                          ng-class="video.embedUrl ? 'glyphicon-play-circle' : 'glyphicon-link'"></span>
+                </div>
+                <div class="caption">
+                    <h2 class="h4">{{video.title}}</h2>
+                    <p class="small text-muted">{{video.providerLabel}} &middot; {{video.status | statusLabel}}</p>
+                    <span class="label label-default tag" ng-repeat="tag in video.tags">{{tag}}</span>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>

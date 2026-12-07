@@ -1,0 +1,64 @@
+<div class="page-header">
+    <h1>{{vm.id ? 'Edit video' : 'Save a video'}}</h1>
+</div>
+
+<p ng-if="vm.state === 'loading'" class="text-muted">Loading&hellip;</p>
+<div ng-if="vm.error" class="alert alert-danger" role="alert">
+    {{vm.error}}
+    <a ng-if="vm.duplicateId" class="alert-link" ng-href="#!/videos/{{vm.duplicateId}}">View the saved copy</a>
+</div>
+
+<form name="videoForm" ng-if="vm.state === 'ready'" ng-submit="vm.save()" novalidate>
+    <div class="form-group" ng-class="{'has-error': vm.fieldErrors.url}">
+        <label for="url" class="control-label">Link</label>
+        <div class="input-group">
+            <input id="url" class="form-control" ng-model="vm.video.url" ng-blur="vm.check()"
+                   placeholder="https://www.youtube.com/watch?v=… or https://vimeo.com/…" maxlength="2048" required autofocus>
+            <span class="input-group-btn">
+                <button type="button" class="btn btn-default" ng-click="vm.check()" ng-disabled="vm.checking">Check link</button>
+            </span>
+        </div>
+        <span class="help-block" ng-if="vm.fieldErrors.url">{{vm.fieldErrors.url}}</span>
+        <div class="help-block link-preview" ng-if="vm.preview" aria-live="polite">
+            <strong>{{vm.preview.provider === 'link' ? 'Plain link' : (vm.preview.provider | uppercase)}}</strong>
+            &middot; will be saved as <code>{{vm.preview.url}}</code>
+            <span ng-if="vm.preview.provider === 'link'"> &middot; not embeddable</span>
+            <div class="text-warning" ng-if="vm.duplicateId">
+                Already in your library. <a ng-href="#!/videos/{{vm.duplicateId}}">Open it</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-group" ng-class="{'has-error': vm.fieldErrors.title}">
+        <label for="title" class="control-label">Title</label>
+        <input id="title" class="form-control" ng-model="vm.video.title" maxlength="200" placeholder="Filled in from the link when possible">
+        <span class="help-block" ng-if="vm.fieldErrors.title">{{vm.fieldErrors.title}}</span>
+    </div>
+
+    <div class="row">
+        <div class="col-sm-6 form-group" ng-class="{'has-error': vm.fieldErrors.tags}">
+            <label for="tags" class="control-label">Tags</label>
+            <input id="tags" class="form-control" ng-model="vm.tagText" placeholder="animation, open-movie">
+            <span class="help-block">{{vm.fieldErrors.tags || 'Separate tags with commas.'}}</span>
+        </div>
+        <div class="col-sm-3 form-group" ng-class="{'has-error': vm.fieldErrors.source}">
+            <label for="source" class="control-label">Found via</label>
+            <input id="source" class="form-control" ng-model="vm.video.source" maxlength="100" placeholder="A friend, a newsletter…">
+            <span class="help-block" ng-if="vm.fieldErrors.source">{{vm.fieldErrors.source}}</span>
+        </div>
+        <div class="col-sm-3 form-group">
+            <label for="status" class="control-label">Status</label>
+            <select id="status" class="form-control" ng-model="vm.video.status"
+                    ng-options="s.value as s.label for s in vm.statuses"></select>
+        </div>
+    </div>
+
+    <div class="form-group" ng-class="{'has-error': vm.fieldErrors.notes}">
+        <label for="notes" class="control-label">Notes</label>
+        <textarea id="notes" class="form-control" rows="4" ng-model="vm.video.notes" maxlength="2000"></textarea>
+        <span class="help-block" ng-if="vm.fieldErrors.notes">{{vm.fieldErrors.notes}}</span>
+    </div>
+
+    <button type="submit" class="btn btn-primary" ng-disabled="vm.saving">{{vm.saving ? 'Saving…' : 'Save'}}</button>
+    <a class="btn btn-link" ng-href="{{vm.id ? '#!/videos/' + vm.id : '#!/'}}">Cancel</a>
+</form>

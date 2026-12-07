@@ -1,0 +1,27 @@
+{
+  "name": "video-saver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A personal library of video links with canonical URLs, tags and watch status.",
+  "engines": {
+    "node": ">=6.13"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "start": "node server/index.js",
+    "test": "mocha server/test",
+    "lint": "eslint server scripts client/scripts",
+    "seed": "node server/src/seed-command.js"
+  },
+  "dependencies": {
+    "body-parser": "^1.17.1",
+    "dotenv": "^4.0.0",
+    "express": "^4.15.2",
+    "mongoose": "^4.9.8"
+  },
+  "devDependencies": {
+    "eslint": "^3.19.0",
+    "mocha": "^3.3.0",
+    "supertest": "^3.0.0"
+  }
+}

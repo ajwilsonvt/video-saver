@@ -1,0 +1,6 @@
+{
+  "parserOptions": { "ecmaVersion": 5 },
+  "env": { "browser": true, "node": false, "es6": false },
+  "globals": { "angular": false },
+  "rules": { "no-var": "off", "prefer-const": "off", "strict": ["error", "function"] }
+}

@@ -1,0 +1,94 @@
+body {
+    padding-bottom: 48px;
+}
+
+.navbar-brand .glyphicon {
+    margin-right: 4px;
+}
+
+.page-header h1 {
+    margin-top: 8px;
+}
+
+.filters .form-group {
+    margin-bottom: 12px;
+}
+
+.tag-cloud {
+    margin-bottom: 20px;
+}
+
+.tag-cloud .btn {
+    margin: 0 4px 6px 0;
+}
+
+.state-message {
+    padding: 32px 0;
+}
+
+.video-card {
+    color: inherit;
+    min-height: 260px;
+}
+
+.video-card:hover,
+.video-card:focus {
+    text-decoration: none;
+    border-color: #337ab7;
+}
+
+.video-art {
+    height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #eee;
+    color: #777;
+    font-size: 48px;
+    overflow: hidden;
+}
+
+.video-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.provider-youtube {
+    background: #fbe9e7;
+    color: #c62828;
+}
+
+.provider-vimeo {
+    background: #e1f5fe;
+    color: #0277bd;
+}
+
+.video-card .caption h2 {
+    margin-top: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tag {
+    display: inline-block;
+    margin: 0 4px 4px 0;
+    font-weight: normal;
+}
+
+.detail-meta {
+    margin-top: 24px;
+}
+
+.notes {
+    white-space: pre-wrap;
+}
+
+.actions {
+    margin-top: 24px;
+}
+
+.link-preview code {
+    word-break: break-all;
+}
