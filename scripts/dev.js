@@ -1,26 +1,29 @@
 'use strict';
 
 /*
- * npm run dev: starts the server and opens the browser once it responds.
+ * pnpm dev: builds the client, starts the server and opens the browser once it responds.
  * Usage: node scripts/dev.js [--dry-run]
  */
 const http = require('http');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
-require('dotenv').config();
+require('../server/src/load-env');
 const { loadConfig } = require('../server/src/config');
 
-/* eslint-disable no-console */
+
 const port = loadConfig().port;
 const url = 'http://localhost:' + port + '/';
 const server = path.join(__dirname, '..', 'server', 'index.js');
 
 if (process.argv.indexOf('--dry-run') !== -1) {
+    console.log('+ pnpm build');
     console.log('+ node ' + server);
     console.log('+ open ' + url + ' once it responds');
     process.exit(0);
 }
+
+execFileSync('pnpm', ['build'], { stdio: 'inherit', shell: process.platform === 'win32' });
 
 const child = spawn(process.execPath, [server], { stdio: 'inherit' });
 child.on('exit', (code) => process.exit(code === null ? 1 : code));

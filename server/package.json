@@ -1,0 +1,9 @@
+{
+  "name": "video-saver-server",
+  "version": "2.0.0",
+  "private": true,
+  "dependencies": {
+    "express": "^5.2.0",
+    "mongoose": "^9.0.0"
+  }
+}

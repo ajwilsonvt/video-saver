@@ -2,21 +2,20 @@
 
 /*
  * Builds the Express application: security headers, a size-limited JSON API
- * under /api, the static AngularJS client, and one JSON error format.
+ * under /api, the built Angular client, and one JSON error format.
  */
 const path = require('path');
 const express = require('express');
-const bodyParser = require('body-parser');
 const { ApiError } = require('./errors');
 const { videoRoutes } = require('./routes/videos');
 
-const CLIENT_DIR = path.join(__dirname, '..', '..', 'client');
+const CLIENT_DIR = path.join(__dirname, '..', '..', 'client', 'dist', 'browser');
 
 const CONTENT_SECURITY_POLICY = [
     "default-src 'self'",
-    "script-src 'self' https://ajax.googleapis.com",
-    "style-src 'self' https://maxcdn.bootstrapcdn.com 'unsafe-inline'",
-    "font-src https://maxcdn.bootstrapcdn.com",
+    "script-src 'self'",
+    "style-src 'self'",
+    "worker-src 'self'",
     "img-src 'self' data: https://i.ytimg.com https://i.vimeocdn.com",
     'frame-src https://www.youtube-nocookie.com https://player.vimeo.com',
     "connect-src 'self'",
@@ -57,12 +56,12 @@ function errorHandler(log) {
     };
 }
 
-function createApp(service, options) {
-    const log = (options && options.log) || ((error) => console.error(error)); // eslint-disable-line no-console
+function createApp(service, receipts, options) {
+    const log = (options && options.log) || ((error) => console.error(error));
     const app = express();
     app.disable('x-powered-by');
     app.use(securityHeaders);
-    app.use('/api', requireJson, bodyParser.json({ limit: '10kb', strict: true }), videoRoutes(service));
+    app.use('/api', requireJson, express.json({ limit: '10kb', strict: true }), videoRoutes(service, receipts));
     app.use('/api', (req, res, next) => next(new ApiError(404, 'not_found', 'No such API endpoint.')));
     app.use(express.static(CLIENT_DIR, { index: 'index.html' }));
     app.use(errorHandler(log));

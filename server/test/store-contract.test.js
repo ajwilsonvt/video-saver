@@ -6,6 +6,7 @@
  * skipped unless TEST_MONGODB_URI is set.
  */
 const assert = require('assert');
+const { describe, it, beforeEach, afterEach } = require('node:test');
 const { createMemoryStore } = require('../src/store/memory');
 const { createDemoMetadata } = require('../src/metadata/demo');
 const { createVideoService } = require('../src/video-service');
@@ -26,7 +27,7 @@ stores.forEach((entry) => {
         });
 
         afterEach(() => store.list().then((videos) =>
-            Promise.all(videos.map((video) => store.remove(video.id)))).then(() => store.close()));
+            Promise.all(videos.map((video) => store.remove(video.id, video.version)))).then(() => store.close()));
 
         it('creates, reads, updates and deletes', () => service
             .create({ url: 'https://youtu.be/aqz-KE-bpKQ', tags: ['animation'] })
@@ -34,12 +35,13 @@ stores.forEach((entry) => {
                 assert.strictEqual(video.title, 'YouTube video aqz-KE-bpKQ');
                 assert.strictEqual(video.embedUrl, 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ');
                 assert.ok(/^[0-9a-f]{24}$/.test(video.id));
-                return service.update(video.id, { url: video.url, title: 'Big Buck Bunny', status: 'watched' });
+                return service.update(video.id, { url: video.url, title: 'Big Buck Bunny', status: 'watched' }, 1);
             })
             .then((video) => {
                 assert.strictEqual(video.title, 'Big Buck Bunny');
                 assert.deepStrictEqual(video.tags, []);
-                return service.remove(video.id).then(() => service.get(video.id));
+                assert.strictEqual(video.version, 2);
+                return service.remove(video.id, 2).then(() => service.get(video.id));
             })
             .then(() => assert.fail('expected not found'), (error) => assert.strictEqual(error.code, 'not_found')));
 
@@ -65,10 +67,19 @@ stores.forEach((entry) => {
                 assert.deepStrictEqual(results[3], [{ tag: 'a', count: 2 }, { tag: 'b', count: 1 }]);
             }));
 
+        it('rejects stale writes and returns the current copy', async () => {
+            const video = await service.create({ url: 'https://vimeo.com/5', title: 'One' });
+            await service.update(video.id, { url: video.url, title: 'Two' }, 1);
+            for (const stale of [service.update(video.id, { url: video.url, title: 'Three' }, 1), service.remove(video.id, 1)]) {
+                await assert.rejects(stale, (error) =>
+                    error.code === 'version_conflict' && error.details.current.title === 'Two');
+            }
+        });
+
         it('treats unknown and malformed ids as not found', () => Promise.all([
             service.get('ffffffffffffffffffffffff').catch((error) => error.code),
             service.get('not-an-id').catch((error) => error.code),
-            service.remove('not-an-id').catch((error) => error.code)
+            service.remove('not-an-id', 1).catch((error) => error.code)
         ]).then((codes) => assert.deepStrictEqual(codes, ['not_found', 'not_found', 'not_found'])));
     });
 });

@@ -24,6 +24,8 @@ function present(video) {
         tags: video.tags,
         source: video.source,
         status: video.status,
+        progress: video.progress || 0,
+        version: video.version,
         thumbnailUrl: video.thumbnailUrl,
         createdAt: video.createdAt,
         updatedAt: video.updatedAt
@@ -38,6 +40,10 @@ function duplicate(existing) {
     return new ApiError(409, 'duplicate_link', 'This video is already in your library.', { existingId: existing.id });
 }
 
+function conflict(video) {
+    return new ApiError(409, 'version_conflict', 'This video changed since you last read it.', { current: present(video) });
+}
+
 function createVideoService(store, metadata) {
     function linkFields(link) {
         return {
@@ -49,95 +55,113 @@ function createVideoService(store, metadata) {
         };
     }
 
-    function ensureUnique(link, ownId) {
-        return store.findByCanonicalUrl(link.canonicalUrl).then((existing) => {
-            if (existing && existing.id !== ownId) {
-                throw duplicate(existing);
-            }
-        });
+    async function ensureUnique(link, ownId) {
+        const existing = await store.findByCanonicalUrl(link.canonicalUrl);
+        if (existing && existing.id !== ownId) {
+            throw duplicate(existing);
+        }
+    }
+
+    async function current(id) {
+        const video = await store.get(id);
+        if (!video) {
+            throw notFound();
+        }
+        return video;
+    }
+
+    async function requireVersion(id, expected) {
+        const video = await current(id);
+        if (video.version !== expected) {
+            throw conflict(video);
+        }
+        return video;
+    }
+
+    function userFields(input) {
+        return {
+            notes: input.notes,
+            source: input.source,
+            tags: input.tags,
+            status: input.status,
+            progress: input.progress
+        };
     }
 
     return {
-        list(query) {
+        async list(query) {
             const filter = {};
             if (query.tag) {
                 filter.tag = String(query.tag).toLowerCase();
             }
             if (query.status) {
                 if (STATUSES.indexOf(query.status) === -1) {
-                    return Promise.reject(ValidationError.single('status', 'invalid_status', 'Unknown status filter.'));
+                    throw ValidationError.single('status', 'invalid_status', 'Unknown status filter.');
                 }
                 filter.status = query.status;
             }
             if (query.q) {
                 filter.q = String(query.q).slice(0, 100);
             }
-            return store.list(filter).then((videos) => videos.map(present));
+            return (await store.list(filter)).map(present);
         },
 
-        get(id) {
-            return store.get(id).then((video) => {
-                if (!video) {
-                    throw notFound();
-                }
-                return present(video);
-            });
+        async get(id) {
+            return present(await current(id));
         },
 
         /** Previews what saving a link would store, without saving it. */
-        resolve(url) {
+        async resolve(url) {
             const link = canonicalize(url);
-            return Promise.all([metadata.resolve(link), store.findByCanonicalUrl(link.canonicalUrl)])
-                .then((results) => ({
-                    url: link.canonicalUrl,
-                    provider: link.provider,
-                    host: link.host,
-                    embedUrl: embedUrlFor(link.provider, link.providerId, link.startSeconds),
-                    title: results[0].title,
-                    thumbnailUrl: results[0].thumbnailUrl,
-                    metadataSource: results[0].source,
-                    duplicateOf: results[1] ? results[1].id : null
-                }));
+            const [meta, existing] = await Promise.all([
+                metadata.resolve(link), store.findByCanonicalUrl(link.canonicalUrl)
+            ]);
+            return {
+                url: link.canonicalUrl,
+                provider: link.provider,
+                host: link.host,
+                embedUrl: embedUrlFor(link.provider, link.providerId, link.startSeconds),
+                title: meta.title,
+                thumbnailUrl: meta.thumbnailUrl,
+                metadataSource: meta.source,
+                duplicateOf: existing ? existing.id : null
+            };
         },
 
-        create(body) {
+        async create(body) {
             const input = parseVideoInput(body);
-            return ensureUnique(input.link)
-                .then(() => metadata.resolve(input.link))
-                .then((meta) => store.create(Object.assign(linkFields(input.link), {
-                    title: input.title || meta.title || input.link.host,
-                    notes: input.notes,
-                    source: input.source,
-                    tags: input.tags,
-                    status: input.status,
-                    thumbnailUrl: meta.thumbnailUrl,
-                    metadataSource: meta.source
-                })))
-                .then(present);
+            await ensureUnique(input.link);
+            const meta = await metadata.resolve(input.link);
+            return present(await store.create(Object.assign(linkFields(input.link), userFields(input), {
+                title: input.title || meta.title || input.link.host,
+                thumbnailUrl: meta.thumbnailUrl,
+                metadataSource: meta.source
+            })));
         },
 
-        update(id, body) {
+        async update(id, body, expected) {
             const input = parseVideoInput(body);
-            return store.get(id).then((existing) => {
-                if (!existing) {
-                    throw notFound();
-                }
-                return ensureUnique(input.link, id).then(() => store.update(id, Object.assign(linkFields(input.link), {
-                    title: input.title || existing.title,
-                    notes: input.notes,
-                    source: input.source,
-                    tags: input.tags,
-                    status: input.status
-                })));
-            }).then(present);
-        },
-
-        remove(id) {
-            return store.remove(id).then((removed) => {
-                if (!removed) {
-                    throw notFound();
-                }
+            const existing = await requireVersion(id, expected);
+            await ensureUnique(input.link, id);
+            const fields = Object.assign(linkFields(input.link), userFields(input), {
+                title: input.title || existing.title
             });
+            if (input.link.canonicalUrl !== existing.canonicalUrl) {
+                const meta = await metadata.resolve(input.link);
+                Object.assign(fields, { thumbnailUrl: meta.thumbnailUrl, metadataSource: meta.source });
+            }
+            const updated = await store.update(id, fields, expected);
+            if (!updated) {
+                throw conflict(await current(id));
+            }
+            return present(updated);
+        },
+
+        async remove(id, expected) {
+            await requireVersion(id, expected);
+            if (!await store.remove(id, expected)) {
+                throw conflict(await current(id));
+            }
         },
 
         tags() {

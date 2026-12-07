@@ -23,14 +23,19 @@ const SAMPLES = [
 ];
 
 /** Adds every sample whose link is not already saved. Resolves to the number added. */
-function seed(service) {
-    return SAMPLES.reduce((chain, sample) => chain.then((added) =>
-        service.create(sample).then(() => added + 1, (error) => {
-            if (error.code === 'duplicate_link') {
-                return added;
+async function seed(service) {
+    let added = 0;
+    for (const sample of SAMPLES) {
+        try {
+            await service.create(sample);
+            added += 1;
+        } catch (error) {
+            if (error.code !== 'duplicate_link') {
+                throw error;
             }
-            throw error;
-        })), Promise.resolve(0));
+        }
+    }
+    return added;
 }
 
 module.exports = { seed, SAMPLES };

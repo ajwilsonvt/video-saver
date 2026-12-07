@@ -1,6 +1,6 @@
 # How Video Saver works
 
-Video Saver is a MEAN-stack app (MongoDB, Express, AngularJS, Node.js) for saving links to videos with titles, notes, tags, and watch status. The interesting engineering sits around one deceptively simple input, **a URL the user pastes**. That URL has to be recognized, normalized, deduplicated, enriched with a title, and embedded safely, without ever letting the server be tricked into requesting something it shouldn't. This document explains how each piece does its part.
+Video Saver is a MEAN-stack app (MongoDB, Express, Angular, Node.js) for saving links to videos with titles, notes, tags, and watch status. The interesting engineering sits around one deceptively simple input, **a URL the user pastes**. That URL has to be recognized, normalized, deduplicated, enriched with a title, and embedded safely, without ever letting the server be tricked into requesting something it shouldn't. This document explains how each piece does its part.
 
 ## 1. One link, many spellings
 
@@ -67,8 +67,8 @@ The HTTP getter is injectable. The tests check which URL would be requested and 
 The original prototype passed the stored URL through `$sce.trustAsResourceUrl` into an iframe, so any saved URL could be framed. Now:
 
 - The server **builds** embed URLs from the validated provider and id, and never stores them: `https://www.youtube-nocookie.com/embed/<id>` (YouTube's privacy-enhanced domain) or `https://player.vimeo.com/video/<id>`.
-- The AngularJS client registers a **resource URL whitelist** containing only those two player prefixes. If an unexpected URL ever reached the template, Angular would refuse to bind it.
-- A **Content-Security-Policy** header limits `frame-src` to the same two players, scripts to this origin and the AngularJS CDN, and images to the provider CDNs. The page sets `ng-csp`, so AngularJS runs without `eval`.
+- The Angular client trusts a frame source only if it matches those two player prefixes. Anything else stays untrusted and Angular refuses to bind it.
+- A **Content-Security-Policy** header limits `frame-src` to the same two players, scripts and styles to this origin, and images to the provider CDNs.
 
 That is three independent layers, and each one alone would stop a hostile iframe.
 
@@ -77,7 +77,7 @@ That is three independent layers, and each one alone would stop a hostile iframe
 Persistence uses the same pattern as metadata. A **`VideoStore`** interface (list, get, findByCanonicalUrl, create, update, remove, tags) has two implementations:
 
 - **memory** (default): a `Map` seeded with sample links at startup. Ids are 24 hex characters, like MongoDB ObjectIds, so routes and the client treat both stores the same.
-- **mongo**: a Mongoose 4 model with a unique `canonicalUrl` index and a tag index. Queries use typed values only: tags and statuses are coerced to strings and search text is regex-escaped. A request body like `{"$gt": ""}` can therefore never become a query operator.
+- **mongo**: a Mongoose model with a unique `canonicalUrl` index and a tag index. Queries use typed values only: tags and statuses are coerced to strings and search text is regex-escaped. A request body like `{"$gt": ""}` can therefore never become a query operator.
 
 Filtering rules live in one shared module, so both stores agree on what "tag", "status" and "text search" mean. A **contract test** runs the same behavior suite against each store; the MongoDB run is enabled by `TEST_MONGODB_URI`. `server/index.js` is the only file that knows which implementations are in use.
 
@@ -98,23 +98,30 @@ Every error the API returns has the same shape:
 
 The same shape covers malformed JSON (`400`), the wrong content type (`415`), oversized bodies (`413`, with a 10 KB limit), unknown ids and routes (`404`), and duplicates (`409`). Unexpected exceptions are logged and returned as a generic `500` with no stack trace.
 
-## 7. The client
+## 7. Local first, with an outbox
 
-The AngularJS 1.6 client uses `ngRoute`, `controllerAs`, and strict dependency injection:
+The client is current Angular with standalone components and signals. AngularJS reached end of life in January 2022 and no longer receives security fixes.
 
-- The **library** has debounced search, a status filter, and a tag cloud with counts. Cards show provider and status.
-- The **detail** page shows the privacy-enhanced embed, or a plain "open on example.com" link, plus one-click status buttons and an inline delete confirmation.
-- The **form** has a *Check link* step that calls `POST /api/resolve`. It shows the canonical form the link will be saved as, suggests a title, and warns about duplicates **before** saving.
+Views never write to the server directly. A write goes into an **outbox** in IndexedDB and appears on screen at once, because the visible library is the last server snapshot with the queued writes applied on top. A sync drains the outbox in order whenever the app starts, a change is made, or the browser comes back online. Snapshot, outbox and open problems are one IndexedDB document, so they cannot disagree, and a Web Lock keeps two tabs from interleaving. A service worker caches the app shell so the page itself opens offline.
 
-Every view has explicit loading, empty, error and ready states, announced through `aria-live`. All user text is rendered with interpolation, which escapes it; nothing uses `ng-bind-html`.
+A record created offline gets a temporary `local-…` id. When the server answers, later queued writes are rewritten to the real id and new version. A delete queued behind a create is still sent, because the create may already be on its way.
 
-## 8. How it's tested
+## 8. Replays that are safe
 
-| Suite | Covers |
-|---|---|
-| `canonicalize.test.js` | 9 spellings collapse to one URL; start-time formats; Vimeo forms; tracking-parameter stripping; punycode; a table of 21 hostile inputs, each with its expected rejection code |
-| `video-input.test.js` | normalization, reporting every problem at once, type checks, operator-shaped payloads, tag limits |
-| `metadata.test.js` | demo determinism; oEmbed requests only the fixed endpoint, never fetches plain links, drops off-CDN thumbnails, survives failures |
-| `config.test.js` | demo defaults, required MongoDB URI, named errors |
-| `store-contract.test.js` | CRUD, duplicate detection, filters and ordering, malformed ids, against every store |
-| `api.test.js` | the real Express app via supertest: 201 with Location, 400/404/409/413/415 shapes, resolve without saving, query filters, security headers |
+A lost response is the classic offline trap: the server saved the change but the client does not know. Each queued write carries an `Idempotency-Key`. The server remembers the successful reply under that key and returns it again instead of running the write twice. Reusing a key for a different request is refused with `422`, and simultaneous repeats wait for the first. The memory store keeps the latest 1,000 receipts; MongoDB expires them after seven days.
+
+## 9. Conflicts are shown, never merged
+
+Every record has a version number. `PUT` and `DELETE` must send it in `If-Match`; a missing header is `428`. The store compares and writes in one operation. A stale write returns `409 version_conflict` with the server's copy.
+
+**The rule:** nothing is merged. The client shows both copies side by side and the user keeps one. "Keep mine" sends it again against the server's new version. If the record was deleted elsewhere, "keep mine" recreates it. A change the server refuses outright (a duplicate or invalid link) can only be discarded. **Export JSON** is the escape hatch before discarding anything, and **Import** adds back entries whose link is not listed.
+
+Data saved by the earlier version gets `version: 1` when the MongoDB store connects.
+
+## 10. Explainable "watch next"
+
+Progress is a percentage the user enters; no third-party player API is used. Unwatched videos are scored as `0.6 × tag similarity + 0.25 × provider share + 0.15 × recency`, where tag similarity is the best Jaccard index against the five most recently updated watched videos. Each suggestion lists the terms that produced its score, and ties break on id, so the order is deterministic.
+
+## 11. How it's tested
+
+Server tests use `node:test` and the built-in `fetch` against the real Express app on an ephemeral port: replayed creates, updates and deletes, key reuse, stale writes, and the error shapes. A store contract runs against memory, and against MongoDB when `TEST_MONGODB_URI` is set. Client tests cover the outbox, conflict choices, retry after a network failure and the ranking with plain Vitest, because that code has no Angular dependency. Components, IndexedDB and the service worker have no automated test.

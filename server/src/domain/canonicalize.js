@@ -8,7 +8,6 @@
  * validated id, and anything that could point into a private network is
  * rejected outright. Nothing here performs network I/O.
  */
-const URL = require('url').URL;
 const { ValidationError } = require('../errors');
 const { PROVIDERS } = require('./providers');
 
@@ -32,7 +31,7 @@ function parse(raw) {
     const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text;
     try {
         return new URL(withScheme);
-    } catch (error) {
+    } catch {
         return reject('invalid_url', 'That does not look like a web address.');
     }
 }

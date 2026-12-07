@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { describe, it } = require('node:test');
 const { canonicalize } = require('../src/domain/canonicalize');
 
 function codeOf(input) {

@@ -8,7 +8,7 @@ const { ValidationError } = require('../errors');
 const { canonicalize } = require('./canonicalize');
 
 const STATUSES = ['unwatched', 'watching', 'watched'];
-const FIELDS = ['url', 'title', 'notes', 'tags', 'source', 'status'];
+const FIELDS = ['url', 'title', 'notes', 'tags', 'source', 'status', 'progress'];
 const LIMITS = { title: 200, notes: 2000, source: 100 };
 const MAX_TAGS = 10;
 const TAG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -60,7 +60,7 @@ function normalizeTags(value, errors) {
     return tags.sort();
 }
 
-/** Returns { link, title, notes, tags, source, status } or throws ValidationError. */
+/** Returns { link, title, notes, tags, source, status, progress } or throws ValidationError. */
 function parseVideoInput(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw ValidationError.single('body', 'invalid_type', 'Send a JSON object.');
@@ -87,13 +87,19 @@ function parseVideoInput(body) {
         errors.push({ field: 'status', code: 'invalid_status', message: 'status must be one of: ' + STATUSES.join(', ') + '.' });
     }
 
+    const progress = body.progress === undefined ? 0 : body.progress;
+    if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
+        errors.push({ field: 'progress', code: 'invalid_progress', message: 'progress must be a whole percentage from 0 to 100.' });
+    }
+
     const result = {
         link: link,
         title: optionalText(body, 'title', errors),
         notes: optionalText(body, 'notes', errors),
         source: optionalText(body, 'source', errors),
         tags: normalizeTags(body.tags, errors),
-        status: status
+        status: status,
+        progress: progress
     };
     if (errors.length) {
         throw new ValidationError(errors);

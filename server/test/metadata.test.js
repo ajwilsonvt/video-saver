@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { describe, it } = require('node:test');
 const { canonicalize } = require('../src/domain/canonicalize');
 const { createDemoMetadata } = require('../src/metadata/demo');
 const { createOembedMetadata, ENDPOINTS } = require('../src/metadata/oembed');

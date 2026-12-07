@@ -2,36 +2,50 @@
 
 /* HTTP adapter for the video service: parse the request, call, map the result. */
 const express = require('express');
+const { ApiError } = require('../errors');
+const { idempotent } = require('./idempotency');
 
-function asyncRoute(handler) {
-    return (req, res, next) => {
-        Promise.resolve().then(() => handler(req, res)).catch(next);
-    };
+function expectedVersion(req) {
+    const match = /^"(\d{1,9})"$/.exec(req.get('If-Match') || '');
+    if (!match) {
+        throw new ApiError(428, 'version_required', 'Send If-Match with the version you last read, such as "3".');
+    }
+    return Number(match[1]);
 }
 
-function videoRoutes(service) {
+function withTag(res, video) {
+    return res.set('ETag', '"' + video.version + '"');
+}
+
+function videoRoutes(service, receipts) {
     const router = express.Router();
+    const once = idempotent(receipts);
 
-    router.get('/videos', asyncRoute((req, res) =>
-        service.list(req.query).then((videos) => res.json(videos))));
+    router.get('/videos', async (req, res) => res.json(await service.list(req.query)));
 
-    router.get('/videos/:id', asyncRoute((req, res) =>
-        service.get(req.params.id).then((video) => res.json(video))));
+    router.get('/videos/:id', async (req, res) => {
+        const video = await service.get(req.params.id);
+        withTag(res, video).json(video);
+    });
 
-    router.post('/videos', asyncRoute((req, res) =>
-        service.create(req.body).then((video) => res.status(201).location('/api/videos/' + video.id).json(video))));
+    router.post('/videos', once(async (req) => {
+        const video = await service.create(req.body);
+        return { status: 201, location: '/api/videos/' + video.id, body: video };
+    }));
 
-    router.put('/videos/:id', asyncRoute((req, res) =>
-        service.update(req.params.id, req.body).then((video) => res.json(video))));
+    router.put('/videos/:id', once(async (req) => ({
+        status: 200,
+        body: await service.update(req.params.id, req.body, expectedVersion(req))
+    })));
 
-    router.delete('/videos/:id', asyncRoute((req, res) =>
-        service.remove(req.params.id).then(() => res.status(204).end())));
+    router.delete('/videos/:id', once(async (req) => {
+        await service.remove(req.params.id, expectedVersion(req));
+        return { status: 204 };
+    }));
 
-    router.get('/tags', asyncRoute((req, res) =>
-        service.tags().then((tags) => res.json(tags))));
+    router.get('/tags', async (req, res) => res.json(await service.tags()));
 
-    router.post('/resolve', asyncRoute((req, res) =>
-        service.resolve(req.body && req.body.url).then((preview) => res.json(preview))));
+    router.post('/resolve', async (req, res) => res.json(await service.resolve(req.body && req.body.url)));
 
     return router;
 }
